@@ -1,0 +1,167 @@
+<p><a routerLink="/">← Back to search</a></p>
+
+<h1>{{ symbol }} analysis</h1>
+
+<div class="filters card">
+  <label>
+    From
+    <input type="date" [(ngModel)]="fromDate" />
+  </label>
+  <label>
+    To
+    <input type="date" [(ngModel)]="toDate" />
+  </label>
+  <button (click)="loadAll()" [disabled]="loading">Apply range</button>
+</div>
+
+@if (error) {
+  <div class="error">{{ error }}</div>
+}
+
+<div class="tabs">
+  <button class="tab" [class.active]="activeTab === 'range'" (click)="setTab('range')">Range</button>
+  <button class="tab" [class.active]="activeTab === 'trade'" (click)="setTab('trade')">Trade sim</button>
+  <button class="tab" [class.active]="activeTab === 'charts'" (click)="setTab('charts')">Charts</button>
+  <button class="tab" [class.active]="activeTab === 'bins'" (click)="setTab('bins')">Price bins</button>
+  <button class="tab" [class.active]="activeTab === 'metrics'" (click)="setTab('metrics')">Metrics</button>
+</div>
+
+@if (loading) {
+  <p class="muted">Loading…</p>
+}
+
+@if (activeTab === 'range' && rangeStats) {
+  <section class="card grid-2">
+    <div>
+      <div class="stat-label">Highest high</div>
+      <div class="stat-value">₹{{ rangeStats.highestHigh | number:'1.2-2' }}</div>
+      <div class="muted">{{ rangeStats.highestHighDate }}</div>
+    </div>
+    <div>
+      <div class="stat-label">Lowest low</div>
+      <div class="stat-value">₹{{ rangeStats.lowestLow | number:'1.2-2' }}</div>
+      <div class="muted">{{ rangeStats.lowestLowDate }}</div>
+    </div>
+    <div>
+      <div class="stat-label">Period return</div>
+      <div class="stat-value">{{ rangeStats.totalReturnPercent | number:'1.2-2' }}%</div>
+    </div>
+    <div>
+      <div class="stat-label">Open → Close</div>
+      <div class="stat-value">₹{{ rangeStats.periodOpen | number:'1.2-2' }} → ₹{{ rangeStats.periodClose | number:'1.2-2' }}</div>
+    </div>
+  </section>
+}
+
+@if (activeTab === 'trade') {
+  <section class="card">
+    <p class="muted">Stop-loss is checked before target on the same day (conservative rule).</p>
+    <div class="form-grid">
+      <label>Buy date <input type="date" [(ngModel)]="buyDate" /></label>
+      <label>Buy price <input type="number" [(ngModel)]="buyPrice" step="0.01" /></label>
+      <label>Target <input type="number" [(ngModel)]="targetPrice" step="0.01" /></label>
+      <label>Stop loss <input type="number" [(ngModel)]="stopLossPrice" step="0.01" /></label>
+    </div>
+    <button (click)="runTradeSimulation()" [disabled]="loading">Simulate</button>
+
+    @if (tradeResult) {
+      <div class="trade-result">
+        <h3 [class]="outcomeClass(tradeResult.outcome)">{{ tradeResult.outcome.replace('_', ' ') }}</h3>
+        @if (tradeResult.outcomeDate) {
+          <p>Outcome date: {{ tradeResult.outcomeDate }} ({{ tradeResult.daysHeld }} days)</p>
+        } @else {
+          <p>Still open after {{ tradeResult.daysHeld }} days</p>
+        }
+        <p>Max favorable: {{ tradeResult.maxFavorableExcursion }}% · Max adverse: {{ tradeResult.maxAdverseExcursion }}%</p>
+        @if (tradeResult.unrealizedPnlPercent != null) {
+          <p>Unrealized P&L: {{ tradeResult.unrealizedPnlPercent }}%</p>
+        }
+      </div>
+    }
+  </section>
+}
+
+@if (activeTab === 'charts' && bars) {
+  <section class="card">
+    <label class="bench-toggle">
+      <input type="checkbox" [(ngModel)]="showBenchmark" /> Show NIFTY 50 benchmark overlay
+    </label>
+    <app-stock-chart
+      [bars]="bars.bars"
+      [benchmarkBars]="benchmarkBars?.bars ?? []"
+      [showBenchmark]="showBenchmark"
+      mode="price"
+    />
+  </section>
+}
+
+@if (activeTab === 'bins' && bins) {
+  <section class="card">
+    <p class="muted">Bins count trading days by closing price.</p>
+    <div class="bin-controls">
+      <label>Bin size <input type="number" [(ngModel)]="binSize" min="1" step="1" /></label>
+      <button class="secondary" (click)="reloadBins()">Update bins</button>
+    </div>
+    <app-stock-chart
+      mode="bins"
+      [binLabels]="binLabels()"
+      [binCounts]="binCounts()"
+      [bars]="[]"
+    />
+    <table class="bin-table">
+      <thead><tr><th>Range</th><th>Days</th></tr></thead>
+      <tbody>
+        @for (bin of bins.bins; track bin.rangeStart) {
+          <tr>
+            <td>₹{{ bin.rangeStart | number:'1.0-2' }} – ₹{{ bin.rangeEnd | number:'1.0-2' }}</td>
+            <td>{{ bin.tradingDays }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </section>
+}
+
+@if (activeTab === 'metrics' && metrics) {
+  <section class="card grid-2">
+    <div>
+      <div class="stat-label">Period return</div>
+      <div class="stat-value">{{ metrics.periodReturnPercent }}%</div>
+    </div>
+    <div>
+      <div class="stat-label">CAGR</div>
+      <div class="stat-value">{{ metrics.cagrPercent }}%</div>
+    </div>
+    <div>
+      <div class="stat-label">Max drawdown</div>
+      <div class="stat-value">{{ metrics.maxDrawdownPercent }}%</div>
+      <div class="muted">{{ metrics.drawdownPeakDate }} → {{ metrics.drawdownTroughDate }}</div>
+    </div>
+    <div>
+      <div class="stat-label">Volatility (ann.)</div>
+      <div class="stat-value">{{ metrics.volatilityPercent }}%</div>
+    </div>
+    <div>
+      <div class="stat-label">Avg volume</div>
+      <div class="stat-value">{{ metrics.averageVolume | number:'1.0-0' }}</div>
+    </div>
+  </section>
+
+  @if (metrics.topVolumeDays.length) {
+    <section class="card">
+      <h3>Top volume days</h3>
+      <table class="bin-table">
+        <thead><tr><th>Date</th><th>Volume</th><th>Close</th></tr></thead>
+        <tbody>
+          @for (day of metrics.topVolumeDays; track day.date) {
+            <tr>
+              <td>{{ day.date }}</td>
+              <td>{{ day.volume | number }}</td>
+              <td>₹{{ day.close | number:'1.2-2' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  }
+}

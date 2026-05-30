@@ -1,0 +1,68 @@
+<section class="hero card">
+  <h1>Check an Indian stock</h1>
+  <p class="muted">Enter an NSE/BSE symbol. We auto-fetch history when possible, or ask for a CSV upload.</p>
+
+  <div class="search-row">
+    <input
+      type="text"
+      [(ngModel)]="query"
+      (ngModelChange)="onQueryChange()"
+      placeholder="e.g. RELIANCE, TCS, INFY"
+      (keyup.enter)="checkStock()"
+    />
+    <button (click)="checkStock()" [disabled]="loading">Check data</button>
+  </div>
+
+  @if (suggestions.length) {
+    <ul class="suggestions">
+      @for (item of suggestions; track item.symbol) {
+        <li (click)="selectSuggestion(item)">
+          <strong>{{ item.symbol }}</strong> — {{ item.companyName }}
+          <span class="exchange">{{ item.exchange }}</span>
+        </li>
+      }
+    </ul>
+  }
+
+  @if (error) {
+    <div class="error">{{ error }}</div>
+  }
+</section>
+
+@if (capability) {
+  <section class="card result">
+    <div class="result-header">
+      <h2>{{ capability.symbol }} <span class="exchange">({{ capability.exchange }})</span></h2>
+      <span class="badge" [class.ok]="capability.autoFetchAvailable" [class.warn]="!capability.autoFetchAvailable">
+        {{ capability.autoFetchAvailable ? 'Auto-fetch available' : 'CSV upload required' }}
+      </span>
+    </div>
+    <p>{{ capability.message }}</p>
+    @if (capability.availableFrom && capability.availableTo) {
+      <p class="muted">
+        Data: {{ capability.availableFrom }} → {{ capability.availableTo }}
+        ({{ capability.barCount }} trading days, source: {{ capability.dataSource }})
+      </p>
+    }
+
+    @if (!capability.autoFetchAvailable) {
+      <div class="upload-box">
+        <h3>Upload CSV</h3>
+        <p class="muted">Required columns: Date, Open, High, Low, Close, Volume</p>
+        <input type="file" accept=".csv,text/csv" (change)="onFileSelected($event)" />
+        <button class="secondary" (click)="uploadCsv()" [disabled]="!csvFile || loading">Upload</button>
+        @if (uploadMessage) {
+          <p class="ok-text">{{ uploadMessage }}</p>
+        }
+      </div>
+    }
+
+    @if (capability.autoFetchAvailable || capability.dataSource === 'CSV') {
+      <button (click)="goToAnalysis()">Open analysis dashboard →</button>
+    }
+  </section>
+}
+
+@if (loading) {
+  <p class="muted loading">Loading…</p>
+}
